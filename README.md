@@ -527,6 +527,19 @@ Required eligible listings:
 - [ ] Database is in a consistent state with no leftover test activity
 - [ ] The latest integrated code passes the full PHPUnit suite and CI
 
+### Demo data and reset notes
+
+- **Seed data is limited.** `seed_data.sql` loads users, listings, categories, images, and some search and view history. It does **not** load messages, conversations, orders, cart items, wishlist items, reviews, or addresses. Features that depend on these (messaging, checkout and orders, reviews, wishlist, delivery methods) start empty. Each team member must create the data their demo needs beforehand or during the demo, or add it to the seed.
+- **Credentials stay out of the repository.** Do not put the `omnibuy_tester` password in `seed_data.sql`, documentation, or comments. Share it with team members privately.
+- **Rehearsing changes the demo state.** Any search or listing view by `omnibuy_tester` is recorded and breaks the personalized recommendation demo, which requires empty activity history. Before the real demo, reset the database to a clean state:
+
+  ```bash
+  docker compose down -v
+  docker compose up -d
+  ```
+
+  `down -v` deletes the database volume, so all data created during rehearsal is lost and the seed is reloaded.
+
 ---
 
 ## Development Dependency Order
