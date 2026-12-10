@@ -109,6 +109,63 @@ final class ListingValidationTest extends TestCase
         $this->assertArrayHasKey('quantity', $errors);
     }
 
+    public function testMaximumDatabaseQuantityIsAccepted(): void
+    {
+        $data = $this->validListing();
+        $data['quantity'] = '4294967295';
+
+        $errors = \validateListingDetails(
+            $data,
+            $this->validCategoryIds
+        );
+
+        $this->assertEmpty($errors);
+    }
+
+    public function testQuantityAboveDatabaseMaximumIsRejected(): void
+    {
+        $data = $this->validListing();
+        $data['quantity'] = '4294967296';
+
+
+        $errors = \validateListingDetails(
+            $data,
+            $this->validCategoryIds
+        );
+
+        $this->assertArrayHasKey('quantity', $errors);
+        $this->assertSame(
+            'Quantity must be a whole number between 1 and 4,294,967,295.',
+            $errors['quantity']
+        );
+    }
+
+    public function testExtremelyLargeQuantityIsRejected(): void
+    {
+        $data = $this->validListing();
+        $data['quantity'] = '999999999999999999999999999999999999';
+
+        $errors = \validateListingDetails(
+            $data,
+            $this->validCategoryIds
+        );
+
+        $this->assertArrayHasKey('quantity', $errors);
+    }
+
+    public function testFractionalQuantityIsRejected(): void
+    {
+        $data = $this->validListing();
+        $data['quantity'] = '1.5';
+
+        $errors = \validateListingDetails(
+            $data,
+            $this->validCategoryIds
+        );
+
+        $this->assertArrayHasKey('quantity', $errors);
+    }
+
     public function testMeetupFulfillmentIsAccepted(): void
     {
         $data = $this->validListing();
@@ -135,3 +192,4 @@ final class ListingValidationTest extends TestCase
         $this->assertArrayHasKey('fulfillment', $errors);
     }
 }
+

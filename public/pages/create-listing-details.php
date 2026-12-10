@@ -437,7 +437,8 @@ include __DIR__ . '/../components/header.php';
         </div>
         <div class="listing-details__field">
             <label for="quantity">Quantity</label>
-            <input type="number" id="quantity" name="quantity" min="1" step="1"
+            <input type="number" id="quantity" name="quantity" min="1"
+                max="<?= LISTING_MAX_QUANTITY ?>" step="1"
                 value="<?= $escape($quantity) ?>" required>
         </div>
         <div class="listing-details__field">
