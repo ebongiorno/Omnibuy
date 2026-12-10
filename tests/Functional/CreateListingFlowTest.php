@@ -70,8 +70,9 @@ final class CreateListingFlowTest extends TestCase
     {
         $this->logIn();
 
+        $title = 'Desk lamp ' . bin2hex(random_bytes(5));
         $step1 = $this->browser->post('/pages/create-listing.php', [
-            'title' => 'Desk lamp',
+            'title' => $title,
             'price' => '12.50',
             'description' => 'A working desk lamp in good condition.',
         ], ['photos[0]' => $this->photo]);
@@ -82,7 +83,7 @@ final class CreateListingFlowTest extends TestCase
             WHERE parent_category_id IS NOT NULL
             ORDER BY category_id LIMIT 1
         ')->fetch();
-        
+
         $detailsPage = $this->browser->get(
             '/pages/create-listing-details.php'
         );
@@ -101,11 +102,28 @@ final class CreateListingFlowTest extends TestCase
 
         $this->assertSame('my-listings.php?published=1', $step2['location'], $this->alerts($step2['body']));
 
-        $listing = $this->pdo->prepare('SELECT item_name, price, listing_status FROM listings WHERE seller_user_id = ?');
+        $listing = $this->pdo->prepare('
+            SELECT listing_id, item_name, price, listing_status
+            FROM listings
+            WHERE seller_user_id = ?
+        ');
         $listing->execute([$this->userId]);
-        $this->assertSame(
-            ['item_name' => 'Desk lamp', 'price' => '12.50', 'listing_status' => 'active'],
-            $listing->fetch()
+        $createdListing = $listing->fetch();
+        $this->assertIsArray($createdListing);
+        $this->assertSame($title, $createdListing['item_name']);
+        $this->assertSame('12.50', $createdListing['price']);
+        $this->assertSame('active', $createdListing['listing_status']);
+
+        $discovery = $this->browser->get('/pages/search.php?' . http_build_query([
+            'q' => $title,
+            'search_type' => 'items',
+        ]));
+
+        $this->assertSame(200, $discovery['status']);
+        $this->assertStringContainsString($title, $discovery['body']);
+        $this->assertStringContainsString(
+            'href="/pages/listing.php?id=' . (int) $createdListing['listing_id'] . '"',
+            $discovery['body']
         );
     }
 
