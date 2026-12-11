@@ -165,6 +165,45 @@ final class PersonalizedRecommendationsTest extends TestCase
         $this->assertSame([], recommendationCategoryScores($this->pdo, $buyer));
     }
 
+    // TC-16-23: Recent views of ineligible listings must not push older
+    // eligible views out of the 100-view window.
+    public function testIneligibleRecentViewsDoNotHideOlderEligibleViews(): void
+    {
+        $buyer = $this->createUser();
+        $seller = $this->createUser(true);
+        $soldCategory = $this->createCategory();
+        $activeCategory = $this->createCategory();
+        $soldListing = $this->createListing($seller, $soldCategory);
+        $activeListing = $this->createListing($seller, $activeCategory);
+
+        $this->pdo->prepare("UPDATE listings SET listing_status = 'sold' WHERE listing_id = ?")
+            ->execute([$soldListing]);
+        for ($i = 0; $i < 100; $i++) {
+            $this->addView($buyer, $soldListing);
+        }
+        $this->addView($buyer, $activeListing, 1);
+
+        $this->assertSame(3, recommendationCategoryScores($this->pdo, $buyer)[$activeCategory] ?? null);
+    }
+
+    // TC-16-24: Recent searches without eligible matches must not push older
+    // eligible searches out of the 50-search window.
+    public function testIneligibleRecentSearchesDoNotHideOlderEligibleSearches(): void
+    {
+        $buyer = $this->createUser();
+        $seller = $this->createUser(true);
+        $category = $this->createCategory();
+        $term = $this->uniqueTerm();
+        $this->createListing($seller, $category, $term . ' available');
+
+        for ($i = 0; $i < 50; $i++) {
+            $this->addSearch($buyer, $this->uniqueTerm());
+        }
+        $this->addSearch($buyer, $term, 'items', 1);
+
+        $this->assertSame(2, recommendationCategoryScores($this->pdo, $buyer)[$category] ?? null);
+    }
+
     // TC-16-11: Relevance selects the candidate set; newest sorts within it.
     public function testRecentFeedPrioritizesHigherScoringCategories(): void
     {
