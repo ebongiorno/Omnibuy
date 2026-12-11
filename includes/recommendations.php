@@ -44,22 +44,26 @@ function recommendationCategoryScores(PDO $pdo, int $userId): array
         SELECT COALESCE(category.parent_category_id, category.category_id) AS root_category_id,
                COUNT(*) * 3 AS points
         FROM (
-            SELECT listing_id
-            FROM listing_views
-            WHERE user_id = :view_user_id
-              AND viewed_at >= NOW() - INTERVAL 90 DAY
-            ORDER BY viewed_at DESC, listing_view_id DESC
+            -- Eligibility is applied before LIMIT so ineligible recent views
+            -- cannot push older eligible views out of the 100-view window.
+            SELECT view_activity.listing_id
+            FROM listing_views AS view_activity
+            INNER JOIN listings AS eligible_listing
+                ON eligible_listing.listing_id = view_activity.listing_id
+            INNER JOIN users AS eligible_seller
+                ON eligible_seller.user_id = eligible_listing.seller_user_id
+            WHERE view_activity.user_id = :view_user_id
+              AND view_activity.viewed_at >= NOW() - INTERVAL 90 DAY
+              AND eligible_listing.listing_status = 'active'
+              AND eligible_seller.account_status = 'active'
+              AND eligible_listing.seller_user_id <> :view_exclude_owner
+            ORDER BY view_activity.viewed_at DESC, view_activity.listing_view_id DESC
             LIMIT 100
         ) AS activity
         INNER JOIN listings AS listing
             ON listing.listing_id = activity.listing_id
-        INNER JOIN users AS seller
-            ON seller.user_id = listing.seller_user_id
         INNER JOIN categories AS category
             ON category.category_id = listing.category_id
-        WHERE listing.listing_status = 'active'
-          AND seller.account_status = 'active'
-          AND listing.seller_user_id <> :view_exclude_owner
         GROUP BY root_category_id
     SQL;
 
@@ -87,12 +91,37 @@ function recommendationCategoryScores(PDO $pdo, int $userId): array
                 recent.search_history_id,
                 COALESCE(category.parent_category_id, category.category_id) AS root_category_id
             FROM (
-                SELECT search_history_id, search_query
-                FROM search_history
-                WHERE user_id = :search_user_id
-                  AND search_type = 'items'
-                  AND searched_at >= NOW() - INTERVAL 90 DAY
-                ORDER BY searched_at DESC, search_history_id DESC
+                -- Only searches with at least one eligible match count toward
+                -- the 50-search window, so unmatched recent searches cannot
+                -- hide older searches that do match eligible listings.
+                SELECT search_activity.search_history_id, search_activity.search_query
+                FROM search_history AS search_activity
+                WHERE search_activity.user_id = :search_user_id
+                  AND search_activity.search_type = 'items'
+                  AND search_activity.searched_at >= NOW() - INTERVAL 90 DAY
+                  AND EXISTS (
+                      SELECT 1
+                      FROM listings AS match_listing
+                      INNER JOIN users AS match_seller
+                          ON match_seller.user_id = match_listing.seller_user_id
+                         AND match_seller.account_status = 'active'
+                      INNER JOIN categories AS match_category
+                          ON match_category.category_id = match_listing.category_id
+                      WHERE match_listing.listing_status = 'active'
+                        AND match_listing.seller_user_id <> :search_eligible_owner
+                        AND (
+                            match_listing.item_name COLLATE utf8mb4_unicode_ci LIKE CONCAT('%',
+                                REPLACE(REPLACE(REPLACE(search_activity.search_query, '!', '!!'), '%', '!%'), '_', '!_'),
+                                '%') COLLATE utf8mb4_unicode_ci ESCAPE '!'
+                            OR match_listing.item_description COLLATE utf8mb4_unicode_ci LIKE CONCAT('%',
+                                REPLACE(REPLACE(REPLACE(search_activity.search_query, '!', '!!'), '%', '!%'), '_', '!_'),
+                                '%') COLLATE utf8mb4_unicode_ci ESCAPE '!'
+                            OR match_category.category_name COLLATE utf8mb4_unicode_ci LIKE CONCAT('%',
+                                REPLACE(REPLACE(REPLACE(search_activity.search_query, '!', '!!'), '%', '!%'), '_', '!_'),
+                                '%') COLLATE utf8mb4_unicode_ci ESCAPE '!'
+                        )
+                  )
+                ORDER BY search_activity.searched_at DESC, search_activity.search_history_id DESC
                 LIMIT 50
             ) AS recent
             INNER JOIN listings AS listing
@@ -119,6 +148,7 @@ function recommendationCategoryScores(PDO $pdo, int $userId): array
     $searchStmt = $pdo->prepare($searchSql);
     $searchStmt->bindValue(':search_user_id', $userId, PDO::PARAM_INT);
     $searchStmt->bindValue(':search_exclude_owner', $userId, PDO::PARAM_INT);
+    $searchStmt->bindValue(':search_eligible_owner', $userId, PDO::PARAM_INT);
     $searchStmt->execute();
 
     foreach ($searchStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
