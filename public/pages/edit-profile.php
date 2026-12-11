@@ -125,7 +125,12 @@ include __DIR__ . '/../components/header.php';
         <label for="bio">Bio <span class="auth-field__optional">(optional)</span></label>
         <textarea id="bio" name="bio" rows="4" maxlength="<?= PROFILE_BIO_MAX_LENGTH ?>"
           <?= invalidAttributes($errors, 'bio') ?>><?= htmlspecialchars($input['bio']) ?></textarea>
-        <p class="auth-field__hint">Up to <?= PROFILE_BIO_MAX_LENGTH ?> characters. Shown on your seller profile.</p>
+        <p class="auth-field__hint">
+    Shown on your seller profile.
+    <span id="bio-counter">
+        0/<?= PROFILE_BIO_MAX_LENGTH ?> characters
+    </span>
+</p>
         <?= fieldError($errors, 'bio') ?>
       </div>
 
@@ -152,4 +157,22 @@ include __DIR__ . '/../components/header.php';
   </div>
 </section>
 
+<script>
+    const bioInput = document.getElementById('bio');
+    const bioCounter = document.getElementById('bio-counter');
+
+    function updateBioCounter() {
+        bioCounter.textContent =
+            `${bioInput.value.length}/${bioInput.maxLength} characters`;
+
+        bioCounter.style.color =
+            bioInput.value.length >= bioInput.maxLength * 0.9
+                ? '#b45309'
+                : '';
+    }
+
+    bioInput.addEventListener('input', updateBioCounter);
+
+    updateBioCounter();
+</script>
 <?php include __DIR__ . '/../components/footer.php'; ?>
