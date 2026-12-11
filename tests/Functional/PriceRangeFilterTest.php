@@ -18,21 +18,37 @@ require_once __DIR__ . '/../Support/TestHelpers.php';
 final class PriceRangeFilterTest extends DatabaseTestCase
 {
     public function testMinimumPriceOnlyIncludesListingsAtOrAboveMinimum(): void
-    {
-        $response = $this->searchByPrice(['min_price' => '50']);
+{
+    $response = $this->searchByPrice([
+        'min_price' => '50'
+    ]);
 
-        $this->assertResultCount($response, $this->activeCount('price >= :minimum', [
-            'minimum' => '50',
-        ]));
-        self::assertStringContainsString(
-            $this->activeListingNameWhere('price >= :minimum', ['minimum' => '50']),
-            $this->decodedHtml($response)
-        );
-        self::assertStringNotContainsString(
-            $this->activeListingNameWhere('price < :minimum', ['minimum' => '50']),
-            $this->decodedHtml($response)
-        );
-    }
+    $this->assertResultCount(
+        $response,
+        $this->activeCount(
+            'price >= :minimum',
+            ['minimum' => '50']
+        )
+    );
+
+    $titles = $this->listingTitles($response);
+
+    self::assertContains(
+        $this->activeListingNameWhere(
+            'price >= :minimum',
+            ['minimum' => '50']
+        ),
+        $titles
+    );
+
+    self::assertNotContains(
+        $this->activeListingNameWhere(
+            'price < :minimum',
+            ['minimum' => '50']
+        ),
+        $titles
+    );
+}
 
     public function testMaximumPriceOnlyIncludesListingsAtOrBelowMaximum(): void
     {
@@ -51,29 +67,53 @@ final class PriceRangeFilterTest extends DatabaseTestCase
         );
     }
 
-    public function testInclusiveMinimumAndMaximumPriceRange(): void
-    {
-        $response = $this->searchByPrice([
-            'min_price' => '50',
-            'max_price' => '100',
-        ]);
+    
+public function testInclusiveMinimumAndMaximumPriceRange(): void
+{
+    $response = $this->searchByPrice([
+        'min_price' => '50',
+        'max_price' => '100',
+    ]);
 
-        $this->assertResultCount($response, $this->activeCount(
+    // Verify the number of results matches the database.
+    $this->assertResultCount(
+        $response,
+        $this->activeCount(
             'price >= :minimum AND price <= :maximum',
             ['minimum' => '50', 'maximum' => '100']
-        ));
-        self::assertStringContainsString(
-            $this->activeListingNameWhere(
-                'price >= :minimum AND price <= :maximum',
-                ['minimum' => '50', 'maximum' => '100']
-            ),
-            $this->decodedHtml($response)
-        );
-        self::assertStringNotContainsString(
-            $this->activeListingNameWhere('price < :minimum', ['minimum' => '50']),
-            $this->decodedHtml($response)
-        );
-    }
+        )
+    );
+
+    // Compare complete listing names, not substrings.
+    $titles = $this->listingTitles($response);
+
+    // A listing within the price range must appear.
+    self::assertContains(
+        $this->activeListingNameWhere(
+            'price >= :minimum AND price <= :maximum',
+            ['minimum' => '50', 'maximum' => '100']
+        ),
+        $titles
+    );
+
+    // Listings below the minimum must not appear.
+    self::assertNotContains(
+        $this->activeListingNameWhere(
+            'price < :minimum',
+            ['minimum' => '50']
+        ),
+        $titles
+    );
+
+    // Listings above the maximum must not appear.
+    self::assertNotContains(
+        $this->activeListingNameWhere(
+            'price > :maximum',
+            ['maximum' => '100']
+        ),
+        $titles
+    );
+}
 
     public function testEqualBoundsIncludeListingsAtThatExactPrice(): void
     {
@@ -317,6 +357,31 @@ final class PriceRangeFilterTest extends DatabaseTestCase
         self::assertNotFalse($itemName, 'Expected an active fixture matching this price boundary.');
         return (string) $itemName;
     }
+    /**
+ * Extract exact listing titles from search result cards.
+ *
+ * @return list<string>
+ */
+private function listingTitles(string $html): array
+{
+    preg_match_all(
+        '/<h3 class="listing-card__title">\s*<a\b[^>]*>(.*?)<\/a>\s*<\/h3>/si',
+        $html,
+        $matches
+    );
+
+    return array_map(
+        static fn (string $title): string =>
+            trim(
+                html_entity_decode(
+                    strip_tags($title),
+                    ENT_QUOTES | ENT_HTML5,
+                    'UTF-8'
+                )
+            ),
+        $matches[1]
+    );
+}
 
     private function decodedHtml(string $html): string
     {

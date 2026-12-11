@@ -3727,13 +3727,12 @@ final class SearchPageTest extends TestCase
     // TC-24-04: SORT BY OLDEST
     // =========================================
 
-    public function testOldestSorting(): void
+        public function testOldestSorting(): void
     {
-        // Connect to MySQL.
         $dsn = sprintf(
             'mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',
             getenv('DB_HOST') ?: 'db',
-            (int)(getenv('DB_PORT') ?: 3306),
+            (int) (getenv('DB_PORT') ?: 3306),
             getenv('DB_NAME') ?: 'omnibuy'
         );
 
@@ -3741,58 +3740,43 @@ final class SearchPageTest extends TestCase
             $dsn,
             getenv('DB_USER') ?: '',
             getenv('DB_PASSWORD') ?: '',
-            [
-                \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION
-            ]
+            [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION]
         );
 
-        // Retrieve active listings in oldest-first order.
-        // Only use unique item names to identify listings.
-        $stmt = $pdo->query("
-            SELECT
-                l.listing_id,
-                l.item_name,
-                l.created_at
+        // Retrieve active listing IDs in oldest-first order.
+        $expectedIds = array_map('intval', $pdo->query("
+            SELECT l.listing_id
             FROM listings AS l
-                INNER JOIN users AS eligible_seller ON eligible_seller.user_id = l.seller_user_id
+            INNER JOIN users AS eligible_seller
+                ON eligible_seller.user_id = l.seller_user_id
             WHERE l.listing_status = 'active'
-            AND eligible_seller.account_status = 'active'
-                AND (
-                    SELECT COUNT(*)
-                    FROM listings AS other
-                    INNER JOIN users AS other_eligible_seller ON other_eligible_seller.user_id = other.seller_user_id
-                    WHERE other.listing_status = 'active'
-                    AND other_eligible_seller.account_status = 'active'
-                        AND other.item_name = l.item_name
-                ) = 1
-            ORDER BY
-                l.created_at ASC,
-                l.listing_id ASC
-        ");
+              AND eligible_seller.account_status = 'active'
+            ORDER BY l.created_at ASC, l.listing_id ASC
+        ")->fetchAll(\PDO::FETCH_COLUMN));
 
-        $expectedListings = $stmt->fetchAll(
-            \PDO::FETCH_ASSOC
-        );
-
-        // Require at least two active listings.
+        // Ensure enough listings exist for sorting verification.
         $this->assertGreaterThanOrEqual(
             2,
-            count($expectedListings),
-            'Test data needs at least two uniquely named active listings.'
+            count($expectedIds)
         );
 
-        // Verify that different creation dates exist.
-        $distinctDates = array_unique(
-            array_column($expectedListings, 'created_at')
-        );
+        // Verify different creation timestamps exist.
+        $distinctDates = (int) $pdo->query("
+            SELECT COUNT(DISTINCT l.created_at)
+            FROM listings AS l
+            INNER JOIN users AS eligible_seller
+                ON eligible_seller.user_id = l.seller_user_id
+            WHERE l.listing_status = 'active'
+              AND eligible_seller.account_status = 'active'
+        ")->fetchColumn();
 
         $this->assertGreaterThanOrEqual(
             2,
-            count($distinctDates),
+            $distinctDates,
             'Test data needs at least two different creation timestamps.'
         );
 
-        // Request Browse All with Oldest sorting.
+        // Request every page of oldest-first results.
         [$status, $body] = $this->getAllSearchPages(
             '/pages/search.php',
             [
@@ -3801,52 +3785,32 @@ final class SearchPageTest extends TestCase
             ]
         );
 
-        // Verify the page loads successfully.
+        // Verify the search page loads successfully.
         $this->assertSame(200, $status);
 
-        // Verify no database error occurred.
+        // Verify there are no database errors.
         $this->assertStringNotContainsString(
             'Unable to retrieve search results',
             $body
         );
 
-        // Verify Oldest remains selected.
+        // Verify Oldest is selected in the sorting dropdown.
         $this->assertMatchesRegularExpression(
             '/<option\b(?=[^>]*value="oldest")(?=[^>]*\bselected\b)[^>]*>/s',
             $body
         );
 
-        // Track listing positions in the HTML.
-        $previousPosition = -1;
+        // Extract listing IDs in their displayed order.
+        $displayedIds = $this->displayedListingIds($body);
 
-        foreach ($expectedListings as $listing) {
-
-            $itemName = htmlspecialchars(
-                $listing['item_name'],
-                ENT_QUOTES,
-                'UTF-8'
-            );
-
-            // Find the listing in the returned HTML.
-            $position = strpos($body, $itemName);
-
-            $this->assertNotFalse(
-                $position,
-                'Listing not found in search results: ' . $itemName
-            );
-
-            // Expected listings are ordered oldest first.
-            // Each next listing must appear later in the HTML.
-            $this->assertGreaterThan(
-                $previousPosition,
-                $position,
-                'Listings are not displayed in oldest-first order. ' .
-                'Check listing ID: ' . $listing['listing_id']
-            );
-
-            $previousPosition = $position;
-        }
+        // Compare exact listing IDs against the database order.
+        $this->assertSame(
+            $expectedIds,
+            $displayedIds,
+            'Displayed listing IDs must match the database oldest-first order.'
+        );
     }
+
 
     // =========================================
     // TC-24-05: SORTING WITH ACTIVE FILTERS
