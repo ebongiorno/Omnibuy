@@ -430,11 +430,22 @@ include __DIR__ . '/../components/header.php';
             <label for="brand">Brand</label>
             <input type="text" id="brand" name="brand" value="<?= $escape($brand) ?>">
         </div>
-        <div class="listing-details__field" id="size_field"
-            <?= $mainCategory === $clothingCategoryId ? '' : 'hidden' ?>>
-            <label for="size">Size</label>
-            <input type="text" id="size" name="size" value="<?= $escape($size) ?>">
-        </div>
+        
+<div class="listing-details__field" id="size_field"
+    <?= $mainCategory === $clothingCategoryId ? '' : 'hidden' ?>
+    style="<?= $mainCategory === $clothingCategoryId
+        ? 'display: flex;'
+        : 'display: none;' ?>">
+
+    <label for="size">Size</label>
+    <input
+        type="text"
+        id="size"
+        name="size"
+        value="<?= $escape($size) ?>"
+    >
+</div>
+
         <div class="listing-details__field">
             <label for="quantity">Quantity</label>
             <input type="number" id="quantity" name="quantity" min="1"
@@ -511,9 +522,13 @@ include __DIR__ . '/../components/header.php';
             sub.value = '';
         }
 
-        const isClothing = parentId !== '' && parentId === clothingId;
-        sizeField.hidden = !isClothing;
-        sizeInput.disabled = !isClothing;
+        
+const isClothing = parentId !== '' && parentId === clothingId;
+
+sizeField.hidden = !isClothing;
+sizeField.style.display = isClothing ? 'flex' : 'none';
+sizeInput.disabled = !isClothing;
+
         if (!isClothing || reset) {
             sizeInput.value = '';
         }
