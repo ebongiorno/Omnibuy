@@ -405,7 +405,8 @@ VALUES
         'active'
     ),
 
-    -- Shared test login (dev/testing only): tester@omnibuy.test / Sup3rSecret!
+    -- Shared demo test account (dev/testing only). Credentials are shared
+    -- privately with the team, not documented here.
     -- Unlike the users above, this one has a real bcrypt hash so it can log in.
     (
         24,
