@@ -59,6 +59,9 @@ final class CreateListingFlowTest extends TestCase
             'DELETE li FROM listing_images li JOIN listings l ON l.listing_id = li.listing_id WHERE l.seller_user_id = ?',
             'DELETE FROM listings WHERE seller_user_id = ?',
             'DELETE FROM seller_profiles WHERE user_id = ?',
+            // Searches made while testing are recorded against this user and
+            // would otherwise block deleting the user (foreign key).
+            'DELETE FROM search_history WHERE user_id = ?',
             'DELETE FROM users WHERE user_id = ?',
         ] as $sql) {
             $this->pdo->prepare($sql)->execute([$this->userId]);
